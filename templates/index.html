@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+
+<title>AI Voice Detector</title>
+
+<link rel="stylesheet" href="/static/style.css">
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>🎤 AI Voice Detector</h1>
+
+<input type="file" id="audioFile" accept="audio/*">
+
+<select id="language">
+
+<option value="en">English</option>
+<option value="hi">Hindi</option>
+<option value="te">Telugu</option>
+<option value="ta">Tamil</option>
+
+</select>
+
+<br><br>
+
+<button onclick="startRecording()">🎙 Start Recording</button>
+<button onclick="stopRecording()">⏹ Stop</button>
+
+<br><br>
+
+<button onclick="sendAudio()">Analyze Voice</button>
+
+<div id="result"></div>
+
+<div class="meter">
+<div id="meterFill"></div>
+</div>
+
+<canvas id="probChart"></canvas>
+
+</div>
+
+<script>
+
+let recorder
+let audioBlob
+
+async function startRecording(){
+
+const stream = await navigator.mediaDevices.getUserMedia({audio:true})
+
+recorder = new MediaRecorder(stream)
+
+recorder.ondataavailable = e => {
+audioBlob = e.data
+}
+
+recorder.start()
+
+alert("Recording started")
+
+}
+
+function stopRecording(){
+
+recorder.stop()
+
+alert("Recording stopped")
+
+}
+
+async function sendAudio(){
+
+let file = document.getElementById("audioFile").files[0]
+
+if(audioBlob){
+file = audioBlob
+}
+
+if(!file){
+alert("Upload or record audio")
+return
+}
+
+document.getElementById("result").innerHTML="⏳ Analyzing..."
+
+const reader = new FileReader()
+
+reader.onload = async function(){
+
+const base64 = reader.result.split(",")[1]
+
+const res = await fetch("/detect",{
+
+method:"POST",
+
+headers:{
+"Content-Type":"application/json"
+},
+
+body:JSON.stringify({
+
+language:document.getElementById("language").value,
+audioBase64:base64
+
+})
+
+})
+
+const data = await res.json()
+
+showResult(data)
+
+}
+
+reader.readAsDataURL(file)
+
+}
+
+function showResult(data){
+
+let color = data.classification==="AI_GENERATED"?"red":"green"
+
+document.getElementById("result").innerHTML = `
+<h3>Analysis Result</h3>
+
+<p><b>Language:</b> ${data.language}</p>
+
+<p><b>Prediction:</b>
+<span style="color:${color};font-weight:bold">
+${data.classification}
+</span></p>
+
+<p><b>Gender:</b> ${data.voiceGender}</p>
+
+<p><b>Confidence:</b> ${data.confidenceScore}</p>
+
+<p><b>Explanation:</b> ${data.explanation}</p>
+`
+
+showMeter(data.confidenceScore)
+
+showChart(data.confidenceScore)
+
+}
+
+function showMeter(score){
+
+let percent = score*100
+
+document.getElementById("meterFill").style.width=percent+"%"
+
+}
+
+function showChart(score){
+
+const ctx = document.getElementById("probChart")
+
+new Chart(ctx,{
+
+type:'bar',
+
+data:{
+labels:["AI","Human"],
+datasets:[{
+label:"Probability",
+data:[score,1-score]
+}]
+}
+
+})
+
+}
+
+</script>
+
+</body>
+</html>
